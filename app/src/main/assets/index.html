@@ -1,0 +1,516 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>轻擦 · 图片去水印</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;max-width:860px;padding:0 20px calc(28px + env(safe-area-inset-bottom));background:#faf9f5;color:#232926;font:15px/1.6 system-ui,sans-serif}button,a{font:inherit;color:inherit;cursor:pointer;border:0;background:none;text-decoration:none;padding:10px;border-radius:14px;touch-action:manipulation}button:active{transform:scale(.97)}button:disabled{opacity:.35}header,.row,nav,.primary{display:flex;align-items:center;justify-content:space-between;gap:8px}header{height:76px;border-bottom:1px solid #dedfd9}strong{font-size:21px;display:flex;align-items:center;gap:9px}svg{vertical-align:middle}small,footer,p{color:#69716b}h1{font-size:clamp(32px,6vw,46px);margin:0;letter-spacing:-1px}p{margin:4px 0 24px}main{text-align:center;margin:clamp(26px,6vh,66px) auto 0;max-width:610px}.primary{background:#ff6037;color:white;width:100%;height:56px;justify-content:center;font-weight:650;font-size:17px}.art{position:relative;overflow:hidden;border-radius:22px;margin-bottom:20px;isolation:isolate}.art canvas{display:block;width:100%}.art span,.art b{position:absolute;top:14px;background:#20332c99;color:white;font-size:12px;border-radius:20px;padding:4px 11px;left:14px}.art b{left:auto;right:14px;font-weight:400}.art input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:ew-resize}.art i{position:absolute;top:0;bottom:0;background:white;width:2px;left:50%;pointer-events:none}.art i:after{content:'‹  ›';white-space:pre;font: bold 21px/38px system-ui;position:absolute;top:50%;transform:translate(-50%,-50%);width:38px;background:white;border-radius:50%;box-shadow:0 2px 8px #0002}
+#sample{margin:10px auto;color:#ad4124;font-weight:600}footer{text-align:center;font-size:13px;margin-top:18px}dialog{max-width:min(420px,90vw);border:none;border-radius:22px;padding:24px;color:inherit}dialog::backdrop{background:#14201daa}#stage{height:clamp(210px,calc(100dvh - 358px),660px);background:#e9eae5;border-radius:16px;overflow:hidden;position:relative;touch-action:none;user-select:none}#stage canvas{position:absolute;transform-origin:0 0;pointer-events:none;top:0;left:0}#mask{opacity:.55}nav{margin:10px 0}nav button{flex:1;background:#eeeee9;padding:10px 0}nav .on{background:#ffe0d3;color:#a32e10}input{accent-color:#f55b31;min-width:0;flex:1}#note{font-size:13px;text-align:center;min-height:26px;margin:6px 0}#save{background:#223831;color:white;padding:8px 18px}#result{max-width:100%;max-height:54vh;display:block;margin:10px auto}#compare{user-select:none;touch-action:none;-webkit-touch-callout:none}button:hover{filter:brightness(.94)}[hidden]{display:none!important}@media(max-width:520px){header{height:62px}body{padding-inline:14px}.art canvas{width:128%;margin-left:-14%}main{margin-top:36px}}@media(max-height:520px){header{height:48px}#stage{height:55vh}}
+select{font:inherit;background:white;border:1px solid #ddd;border-radius:10px;padding:7px;flex:1;min-width:0}#stage{height:clamp(190px,calc(100vh - 410px),660px)}select{min-width:0;font-size:14px}#clear{font-size:13px;padding:10px 4px}#stage{height:clamp(180px,calc(100dvh - 405px),680px)}@media(max-width:360px){body{padding-inline:7px}nav button{font-size:13px}}body{user-select:none;-webkit-user-select:none}#download[aria-disabled="true"]{opacity:.5;pointer-events:none}</style>
+<header><strong><svg width="34" height="34" viewBox="0 0 36 36"><rect width="36" height="36" rx="11" fill="#ff6037"/><path fill="white" d="M6 21 19 8Q21 6 23 8L29 14Q31 16 29 18L18 29H14Z"/><path stroke="#ff6037" stroke-width="2" d="m12 15 10 10"/></svg>轻擦</strong><button id="help">使用说明 ⓘ</button></header>
+<main id="home"><h1>轻擦 · 智能修复</h1><p>涂抹水印范围，预览后再保存</p>
+<div class="art"><canvas id="cover" width="1200" height="640"></canvas><span>原图</span><b>修复后</b><i id="line"></i><input aria-label="滑动对比示意图" id="slider" type="range" value="50" min="5" max="95"></div>
+<button class="primary" id="pick"><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="18" rx="4"/><circle cx="8" cy="9" r="2"/><path d="m3 18 5-5 3 3 5-6 6 7"/></svg>选择图片</button>
+<button id="sample">用示例图试一试 →</button><br><small>支持 JPG、PNG、WebP</small></main>
+<input hidden id="file" type="file" accept="image/jpeg,image/png,image/webp">
+<section id="editor" hidden><div class="row" style="margin:8px 0"><button id="change">换图</button><button id="undo">↶ 撤销</button><button id="fit">适应屏幕</button><button id="save">保存</button></div>
+<div id="stage"><canvas id="photo"></canvas><canvas id="mask"></canvas></div>
+<nav><button class="on" id="pen">涂抹</button><button id="erase">橡皮擦</button><button id="move">移动</button><button id="compare">按住对比</button></nav>
+<label class="row">笔刷大小<input id="size" type="range" min="4" max="100" value="26"><output id="value">26 px</output></label>
+<div class="row" style="margin-top:8px"><select id="tone" aria-label="水印类型"><option value="light">浅色角标</option><option value="fine">浅色细字</option><option value="dark">深色文字</option><option value="grid">平铺识别</option></select><select id="threshold" aria-label="修复强度"><option value="0">轻度</option><option value="1" selected>标准</option><option value="2">强力</option></select><button id="clear">清空笔迹</button></div><div id="note" role="status"></div><button class="primary" id="run">预览修复</button><div class="row" hidden id="decision"><button id="retry" style="flex:1;background:#eee">返回调整</button><button class="primary" style="flex:1" id="accept">应用修复</button></div></section>
+<footer>安卓离线版 2.0　·　图片仅在本机处理</footer>
+<dialog id="guide"><strong>使用说明</strong><p>双指放大，单指涂满水印。浅色角标适合日期和图标，浅色细字或深色文字适合小字。背景复杂时先试轻度。</p><p>平铺识别适合同尺寸、横竖等间距的浅色水印。只涂一组完整图案，预览时检查其他位置。分开处理角标。</p><p>按住对比查看原图。返回调整可保留笔迹，应用后再保存。首页为效果示意。</p><p>请处理有权编辑的图片。超大图会等比缩小到 800 万像素以内，最长边 4096 像素。保存为 PNG。</p><button class="primary" onclick="this.parentNode.close()">知道了</button></dialog>
+<dialog id="exporter"><div class="row"><strong>保存图片</strong><button onclick="this.closest('dialog').close()">关闭</button></div><img id="result" alt="处理结果"><a id="download" class="primary" download="轻擦.png">保存 PNG</a><small>图片将另存为新文件，保留原图</small></dialog>
+<script>
+const $=id=>document.getElementById(id),ctx=c=>c.getContext('2d',{willReadFrequently:true}),canvas=()=>document.createElement('canvas')
+const art=canvas(),original=canvas(),photo=$('photo'),mask=$('mask'),stage=$('stage'),p=ctx(photo),m=ctx(mask)
+art.width=1200;art.height=640
+function draw(c){
+let g=c.createLinearGradient(0,0,0,640);['#85c7cd','#ffe2ab','#ffac78','#96ccbd','#347d82'].forEach((v,i)=>g.addColorStop([0,.44,.57,.58,1][i],v));c.fillStyle=g;c.fillRect(0,0,1200,640)
+c.fillStyle='#fff6ca';c.beginPath();c.arc(788,255,94,0,7);c.fill()
+function shape(d,color){c.fillStyle=color;c.fill(new Path2D(d))}
+shape('M0 290L220 223 310 240 393 211 570 305 673 323 905 230 970 249 1200 150V370H0Z','#a1b9ac')
+shape('M0 160L153 203 280 284 366 299 477 351 622 370H0M1200 190L1020 267 944 320 739 370H1200','#517f79')
+shape('M0 252L126 292 231 352 372 372H0M1200 267L1070 315 1000 360 890 372H1200','#204e50')
+for(let j=0;j<900;j++){let x=Math.random()*1200,y=374+Math.random()*266;c.fillStyle=Math.abs(x-780)<Math.random()*90?'#ffe5a784':'#eaffee38';c.fillRect(x,y,Math.random()*50,1+Math.random()*3)}
+shape('M757 475H902L877 492H777Z M829 471V310H834V471Z','#243d43')
+shape('M822 321Q769 390 766 462L822 451Z M840 339L887 453 840 453Z','#fff5dc')
+shape('M833 311L866 320 833 332Z','#fb572a')
+for(let [x,y] of [[505,146],[560,118],[593,161]])shape('M'+x+' '+y+'q14 0 21 8q6 -11 22 -13q-14 5 -21 20Z','#284e4e')
+let a=c.getImageData(0,0,1200,640);for(let i=0;i<a.data.length;i+=4){let d=Math.random()*12-6;for(let k=0;k<3;k++)a.data[i+k]+=d}c.putImageData(a,0,0)
+}
+draw(ctx(art))
+function mark(c){c.fillStyle='#ffffffdf';c.font='bold 46px sans-serif';c.fillText('© SAMPLE',265,506)}
+function slide(){let v=$('slider').value,c=ctx($('cover'));$('line').style.left=v+'%';c.drawImage(art,0,0);c.save();c.beginPath();c.rect(0,0,600+(v-50)*1200*$('slider').clientWidth/$('cover').clientWidth/100,640);c.clip();mark(c);c.restore()}
+$('slider').oninput=slide;slide()
+
+const points=new Map(),historyList=[]
+let W,H,z,x,y,mode='pen',strokes=[],active,busy=false,peek=false
+const msg=t=>$('note').textContent=t
+function place(){
+let w=stage.clientWidth,h=stage.clientHeight
+x=Math.min(Math.max(x,Math.min(0,w-W*z)),Math.max(0,w-W*z));y=Math.min(Math.max(y,Math.min(0,h-H*z)),Math.max(0,h-H*z))
+for(let el of [photo,mask,original])el.style.transform='translate('+x+'px,'+y+'px) scale('+z+')'
+}
+function fit(){z=Math.min(stage.clientWidth/W,stage.clientHeight/H);x=(stage.clientWidth-W*z)/2;y=(stage.clientHeight-H*z)/2;place()}
+function sync(){ $('undo').disabled=!historyList.length&&!strokes.length;$('run').disabled=!strokes.length;$('save').disabled=!!strokes.length}
+function openPic(img,demo=false){
+let w=img.naturalWidth||img.width,h=img.naturalHeight||img.height,f=Math.min(1,4096/Math.max(w,h),Math.sqrt(8000000/(w*h)))
+W=Math.max(1,Math.round(w*f));H=Math.max(1,Math.round(h*f))
+for(let el of [photo,mask,original]){el.width=W;el.height=H}
+p.drawImage(img,0,0,W,H);if(demo)mark(p);ctx(original).drawImage(photo,0,0)
+$('home').hidden=true;$('editor').hidden=false;historyList.length=0;strokes=[];points.clear();$('tone').value='light';$('threshold').value=1;$('pen').click();fit();sync();msg(W+' × '+H+(f<1?' · 已缩小':'')+' · 双指缩放，单指涂抹')
+}
+$('sample').onclick=()=>openPic(art,true)
+$('help').onclick=()=>$('guide').showModal()
+$('pick').onclick=()=>$('file').click()
+$('change').onclick=()=>{if((strokes.length||historyList.length)&&!confirm('换图会丢弃当前编辑，继续吗？'))return;$('editor').hidden=true;$('home').hidden=false;slide()}
+$('file').onchange=async e=>{let f=e.target.files[0];if(!f)return;e.target.value='';let a=new Image();a.src=URL.createObjectURL(f);try{await a.decode();openPic(a)}catch{alert('无法读取图片，请换用 JPG、PNG 或 WebP')}finally{URL.revokeObjectURL(a.src)}}
+$('size').oninput=e=>$('value').value=e.target.value+' px'
+$('fit').onclick=fit;window.onresize=()=>{if($('editor').hidden)slide();else fit()}
+for(let id of ['pen','erase','move'])$(id).onclick=()=>{$(mode).classList.remove('on');mode=id;$(id).classList.add('on');stage.style.cursor=mode==='move'?'grab':'crosshair'}
+stage.append(original);original.hidden=true
+$('compare').onpointerdown=e=>{e.currentTarget.setPointerCapture(e.pointerId);original.hidden=false;peek=true}
+$('compare').onlostpointercapture=()=>{original.hidden=true;peek=false}
+function paint(s,a,b){
+m.globalCompositeOperation=s.erase?'destination-out':'source-over';m.strokeStyle=m.fillStyle='#ff3f21';m.lineCap='round';m.lineWidth=s.width;m.beginPath()
+if(a===b){m.arc(...a,s.width/2,0,7);m.fill()}else{m.moveTo(...a);m.lineTo(...b);m.stroke()}
+}
+function replay(){m.clearRect(0,0,W,H);for(let s of strokes)s.path.forEach((b,i)=>paint(s,s.path[i-1]||b,b));sync()}
+$('undo').onclick=()=>{if(strokes.length){strokes.pop();replay()}else if(historyList.length){let [a,l,t,saved]=historyList.pop();p.putImageData(a,l,t);strokes=saved;replay()}msg('已撤销')}
+function pos(e){let r=stage.getBoundingClientRect();return [e.clientX-r.left,e.clientY-r.top]}
+function add([u,v]){let b=[(u-x)/z,(v-y)/z],a=active.path[active.path.length-1]||b;paint(active,a,b);active.path.push(b)}
+stage.onpointerdown=e=>{
+if(busy||peek||e.button!==0)return
+stage.setPointerCapture(e.pointerId);points.set(e.pointerId,pos(e))
+if(points.size>1){if(active&&active.path.length<4){strokes.pop();replay()}active=null;return}
+if(!pending&&mode!=='move'){active={erase:mode==='erase',width:+$('size').value/z,path:[]};strokes.push(active);add(pos(e));sync();msg('涂满水印后，点击预览修复')}
+}
+function zoom(u,v,k){let base=Math.min(stage.clientWidth/W,stage.clientHeight/H),next=Math.max(base,Math.min(base*16,z*k));x=u-(u-x)*next/z;y=v-(v-y)*next/z;z=next;place()}
+stage.onwheel=e=>{e.preventDefault();zoom(...pos(e),Math.exp(-e.deltaY*.002))}
+stage.onpointermove=e=>{
+let a=points.get(e.pointerId);if(!a)return
+let b=pos(e);points.set(e.pointerId,b)
+if(active)add(b)
+else if(points.size===2){let c=[...points.values()].find(q=>q!==b),d=q=>Math.hypot(q[0]-c[0],q[1]-c[1]);zoom(...c,d(b)/Math.max(1,d(a)))}
+else{x+=b[0]-a[0];y+=b[1]-a[1];place()}
+}
+stage.onlostpointercapture=e=>{points.delete(e.pointerId);active=null}
+// Interpolate missing pixels from coarser levels, then relax with fixed boundary values.
+function fill(a,w,h){
+let u=Math.ceil(w/2),v=Math.ceil(h/2),b=new Float32Array(u*v*4),n=0
+for(let j=0;j<h;j++)for(let i=0;i<w;i++){
+let k=4*(j*w+i),l=4*((j>>1)*u+(i>>1));if(a[k+3]<0){n++;continue}
+for(let c=0;c<3;c++)b[l+c]+=a[k+c];b[l+3]++
+}
+if(!n)return
+if(n===w*h)throw Error('请留出一些背景，缩小涂抹范围')
+for(let k=0;k<b.length;k+=4){if(!b[k+3])b[k+3]=-1;else for(let c=0;c<3;c++)b[k+c]/=b[k+3]}
+fill(b,u,v)
+let list=new Int32Array(n),idx=0
+for(let j=0;j<h;j++)for(let i=0;i<w;i++){
+let k=4*(j*w+i);if(a[k+3]>=0)continue;list[idx++]=k
+let l=4*((j>>1)*u+(i>>1));for(let c=0;c<3;c++)a[k+c]=b[l+c]
+}
+for(let pass=0;pass<12;pass++)for(let k of list){
+let col=k/4%w,L=col?k-4:k,R=col<w-1?k+4:k,T=k>=4*w?k-4*w:k,B=k<a.length-4*w?k+4*w:k
+for(let c=0;c<3;c++)a[k+c]=(a[L+c]+a[R+c]+a[T+c]+a[B+c])*.25
+}
+}
+function selective(src,sel,w,h,sign,threshold){
+ const N=w*h,ink=new Uint8Array(N),weak=new Uint8Array(N)
+ function contrast(i,j){
+ let a=sign*(src[i]-src[j]),b=sign*(src[i+1]-src[j+1]),c=sign*(src[i+2]-src[j+2])
+ if(sign===1)return Math.min(a,b,c)
+ return .42*Math.min(a,b,c)+.58*(a+b+c-Math.min(a,b,c)-Math.max(a,b,c))
+ }
+ const dirs=[[1,0],[0,1],[1,1],[1,-1]]
+ for(let y=0,i=0;y<h;y++)for(let x=0;x<w;x++,i++){
+  if(sel[4*i+3]<64||!src[i*4+3])continue
+  let best=0,second=0
+  for(let [dx,dy] of dirs){
+   let a=0,b=0,inc=dx+dy*w
+   for(let r of [1,2,3,5,8,12,18,26,38]){
+    if((dx&&(x<r||x+r>=w))||(dy&&(y<r||y+r>=h)))break
+    let l=(i-inc*r)*4,u=(i+inc*r)*4,q=i*4
+    a=Math.max(a,contrast(q,l))
+    b=Math.max(b,contrast(q,u))
+    if(Math.min(a,b)>=threshold)break
+   }
+   let score=Math.min(a,b)
+   if(score>best){second=best;best=score}else second=Math.max(second,score)
+  }
+  if(second>=threshold)ink[i]=1
+  else if(best>=threshold*.32&&second>=threshold*.18)weak[i]=1
+ }
+ for(let i=w+1;i<N-w-1;i++)if(weak[i]&&(ink[i-1]===1||ink[i+1]===1||ink[i-w]===1||ink[i+w]===1))ink[i]=2
+ return ink
+}
+function restore(src,ink,w,h,sign){
+ const dst=new Uint8ClampedArray(src),N=w*h
+ let unresolved=[],directions=[[1,0],[0,1],[1,1],[1,-1],[2,1],[2,-1],[1,2],[1,-2]]
+ for(let i=0;i<N;i++)if(ink[i]){
+  let x=i%w,y=Math.floor(i/w),r=0,g=0,b=0,total=0
+  for(let [dx,dy] of directions){
+   let step=dx+w*dy,j=1,k=1
+   while(j<=48&&x-dx*j>=0&&y-dy*j>=0&&y-dy*j<h&&ink[i-step*j])j++
+   while(k<=48&&x+dx*k<w&&y+dy*k>=0&&y+dy*k<h&&ink[i+step*k])k++
+   if(j>48||k>48||x-dx*j<0||x+dx*k>=w||y-dy*j<0||y-dy*j>=h||y+dy*k<0||y+dy*k>=h)continue
+   let l=(i-step*j)*4,u=(i+step*k)*4
+   let diff=Math.abs(src[l]-src[u])+Math.abs(src[l+1]-src[u+1])+Math.abs(src[l+2]-src[u+2])
+   let weight=1/((j+k)**2*(dx*dx+dy*dy)*(1+(diff/35)**2))
+   let a=weight*k/(j+k),c=weight*j/(j+k)
+   r+=src[l]*a+src[u]*c;g+=src[l+1]*a+src[u+1]*c;b+=src[l+2]*a+src[u+2]*c;total+=weight
+  }
+  if(total){dst[4*i]=r/total;dst[4*i+1]=g/total;dst[4*i+2]=b/total}
+  else unresolved.push(i)
+ }
+ if(unresolved.length){
+  let a=new Float32Array(dst)
+  for(let i of unresolved)a[4*i+3]=-1
+  fill(a,w,h)
+  for(let i of unresolved)for(let c=0;c<3;c++)dst[i*4+c]=a[i*4+c]
+ }
+ // Estimate the common opacity of a translucent white or black overlay.
+ const white=sign===1?255:0,hist=new Uint32Array(101),est=new Float32Array(N)
+ let count=0
+ for(let i=0;i<N;i++)if(ink[i]===1){
+  let dot=0,sq=0
+  for(let k=i*4;k<i*4+3;k++){let gap=white-dst[k];dot+=gap*(src[k]-dst[k]);sq+=gap*gap}
+  if(sq<1200)continue
+  let t=est[i]=dot/sq
+  if(t>0&&t<=1){hist[Math.round(t*100)]++;count++}
+ }
+ let peak=0,at=0
+ for(let j=2;j<99;j++){
+  let v=hist[j-2]+hist[j-1]+hist[j]+hist[j+1]+hist[j+2]
+  if(v>peak){peak=v;at=j}
+ }
+ if(count>24&&peak>count*.28&&at>=12&&at<=83){
+  let opacity=at/100
+  for(let i=0;i<N;i++)if(ink[i]===1){
+   let delta=Math.abs(est[i]-opacity)
+   let weight=Math.max(0,Math.min(1,(.14-delta)/.085))
+   let k=i*4
+   if(delta<.22&&k>=4*w&&k<4*(N-w)&&ink[i-1]&&ink[i+1]&&ink[i-w]&&ink[i+w])weight=1
+   for(let c=k;c<k+3;c++){
+    let check=(src[c]-white*opacity)/(1-opacity)
+    if(check< -4||check>259)weight=0
+   }
+   for(let c=k;c<k+3;c++){
+    let raw=(src[c]-white*opacity)/(1-opacity)
+    dst[c]=dst[c]*(1-weight)+raw*weight
+   }
+  }
+ }
+ return dst
+}
+
+const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x))
+function batch(src,w,h,marks,level){
+let dst=new Uint8ClampedArray(src)
+for(let [x0,y0,W,H,step=0,cols=1,rows=1,dy=step] of marks){
+let offsets=[]
+for(let j=0;j<rows;j++)for(let i=0;i<cols;i++)offsets.push([x0+i*step,y0+j*dy])
+if(offsets.length>1){
+ const modes=[],hist=new Int32Array(256)
+ for(let [ox,oy] of offsets){
+ let data=new Float32Array(W*H*3)
+ for(let j=0;j<H;j++)for(let i=0;i<W;i++){
+ let x=ox+i,y=oy+j,p=(j*W+i)*3
+ hist.fill(0)
+ for(let b=Math.max(0,y-24);b<=Math.min(h-1,y+24);b+=3)for(let a=Math.max(0,x-24);a<=Math.min(x+24,w-1);a+=3)hist[src[(b*w+a)*4+1]]++
+ let max=0,base=0
+ for(let t=2;t<254;t++){let n=hist[t]*2+hist[t-1]+hist[t+1];if(n>max){max=n;base=t}}
+ data[p]=base;data[p+1]=max;data[p+2]=src[(y*w+x)*4+1]
+ }
+ modes.push(data)
+ }
+ const A=new Float32Array(W*H)
+ for(let i=0;i<W*H;i++){
+ let values=[],p=i*3
+ for(let d of modes){
+ let v=d[p],delta=d[p+2]-v
+ if(d[p+1]>65&&v>45&&v<235&&delta>=-5&&delta<(255-v)*.44)values.push(Math.max(0,delta/(255-v)))
+ }
+ values.sort((a,b)=>a-b)
+ if(values.length>=2)A[i]=values[Math.floor(values.length*.5)]
+ }
+ for(let q=0;q<offsets.length;q++){
+ let [ox,oy]=offsets[q],d=modes[q]
+ for(let y=1;y<H-1;y++)for(let x=1;x<W-1;x++){
+ let i=y*W+x,p=i*3,k=((oy+y)*w+ox+x)*4
+ let a=(A[i]*4+A[i-1]+A[i+1]+A[i-W]+A[i+W])/8
+ if(a<[.05,.022,.012][level])continue
+ let base=d[p],v=d[p+2],f=(v-255*a)/(1-a)
+ if(d[p+1]>65&&Math.abs(f-base)<7&&Math.abs(v-base)<36&&base>50){
+  let target=base+(f-base)*.2
+  a=clamp((v-target)/Math.max(1,255-target),0,.38)
+ }
+ for(let c=0;c<3;c++)dst[k+c]=clamp(Math.round((src[k+c]-255*a)/(1-a)),0,255)
+ }
+ }
+ continue
+}
+let l=x0-32,t=y0-32,u=W+64,v=H+64
+let buf=new Uint8ClampedArray(u*v*4),ink=new Uint8Array(u*v)
+for(let j=0;j<v;j++)for(let i=0;i<u;i++){
+ let k=(j*u+i)*4,idx=(clamp(j+t,0,h-1)*w+clamp(i+l,0,w-1))*4
+ for(let c=0;c<4;c++)buf[k+c]=src[idx+c]
+}
+let bright=0
+for(let j=32;j<H+32;j++)for(let i=32;i<W+32;i++){
+ let k=(j*u+i)*4
+ if(Math.min(buf[k],buf[k+1],buf[k+2])>[245,236,228][level]){
+ bright++
+ let r=Math.min(7,Math.ceil(Math.min(W,H)*[.04,.07,.09][level]))
+ for(let y=-r;y<=r;y++)for(let x=-r;x<=r;x++)if(x*x+y*y<=r*r)ink[(j+y)*u+i+x]=2
+ }
+}
+for(let j=32;j<H+32;j++)for(let i=32;i<W+32;i++){
+ let k=(j*u+i)*4
+ if(bright>W*H*.24||Math.min(buf[k],buf[k+1],buf[k+2])>[233,212,202][level])ink[k/4]=2
+}
+
+ // Keep dark contours on light backgrounds when they extend beyond the stroke.
+ if(bright>W*H*.18){
+  let keep=new Uint8Array(u*v),queue=[]
+  function follow(i){
+   if(keep[i]||buf[4*i+1]>120)return
+   keep[i]=1;queue.push(i)
+  }
+  for(let x=32;x<W+32;x++){follow(32*u+x);follow((31+H)*u+x)}
+  for(let y=32;y<H+32;y++){follow(y*u+32);follow(y*u+31+W)}
+  while(queue.length){
+   let i=queue.pop(),x=i%u,y=Math.floor(i/u)
+   if(x<32||x>=W+32||y<32||y>=H+32)continue
+   ink[i]=0
+   for(let step of [1,-1,u,-u])follow(i+step)
+  }
+ }
+ let out=restore(buf,ink,u,v,1)
+let thin=new Uint8Array(u*v)
+for(let j=32;j<H+32;j++)for(let i=32;i<W+32;i++){
+ let k=j*u+i
+ let best=0,second=0
+ for(let step of [1,u,u+1,u-1]){
+  let a=255,b=255
+  for(let r=1;r<=3;r++){
+   a=Math.min(a,out[4*(k+r*step)+1]);b=Math.min(b,out[4*(k-r*step)+1])
+  }
+  let score=out[k*4+1]-Math.max(a,b)
+  if(score>best){second=best;best=score}else second=Math.max(second,score)
+ }
+ if(second>[12,7,5][level]||best>14&&second>3){
+   thin[k]=2
+   for(let d of [1,-1,u,-u])if(Math.abs(out[4*k+1]-out[(k+d)*4+1])<40)thin[k+d]=2
+ }
+}
+out=restore(out,thin,u,v,1)
+if(H<=40){
+ const sample=(x,y,c)=>{
+  let a=Math.floor(x),k=(a+y*u)*4+c
+  return buf[k]*(a+1-x)+buf[k+4]*(x-a)
+ }
+ for(let x=32;x<W+32;x++){
+  let top=30,bot=33+H,mid=(top+bot)/2
+  let score=1e9,dx=0
+  for(let off=-Math.min(32,H);off<=Math.min(32,H);off+=.5){
+   let err=.08*off*off,range=0
+   for(let i=-6;i<=6;i++){
+    let a=sample(x+i-off/2,top,1),b=sample(x+i+off/2,bot,1)
+    err+=Math.min(3600,(a-b)**2)/13
+   }
+   if(err<score){score=err;dx=off}
+  }
+  if(score>750)continue
+  for(let y=32;y<32+H;y++){
+   let f=(y-top)/(bot-top),xx=x+(f-.5)*dx,idx=Math.round(xx)
+   if(idx<32||idx>=32+W)continue
+   let k=(y*u+idx)*4
+   let a=sample(idx-dx*f,top,1),b=sample(idx+dx*(1-f),bot,1)
+   if(Math.abs(a-b)>40||Math.min(a,b)<110||buf[k+1]<Math.min(a,b)-40)continue
+   if(out[k+1]<Math.min(a,b)-18||out[k+1]>Math.max(a,b)+8){
+    for(let c=0;c<3;c++)out[k+c]=sample(idx-dx*f,top,c)*(1-f)+sample(idx+dx*(1-f),bot,c)*f
+   }
+  }
+ }
+}
+
+
+const edges=out.slice()
+for(let y=32;y<H+32;y++)for(let x=32;x<W+32;x++){
+ let k=(y*u+x)*4
+ if(buf[k+1]<130)continue
+ for(let c=0;c<3;c++){
+  if(Math.abs(edges[k+c]-buf[k+c])<2)continue;let b=[]
+  for(let i=-2;i<=2;i++)for(let j=-2;j<=2;j++)b.push(edges[k+c+4*(i+j*u)])
+  b.sort((a,b)=>a-b)
+  if(b[12]>110&&Math.abs(b[12]-edges[k+c])>7)out[k+c]=b[12]
+ }
+}
+for(let j=32;j<H+32;j++)for(let i=32;i<W+32;i++){
+ let k=(j*u+i)*4,idx=((j+t)*w+i+l)*4
+ for(let c=0;c<3;c++)dst[idx+c]=out[k+c]
+}
+}
+return dst
+}
+function findGrid(src,w,h,rect){
+ const [l,t,u,v]=rect,feature=new Int8Array(w*h)
+ const radius=clamp(Math.round(Math.min(u,v)/35),2,7)
+ for(let y=radius;y<h-radius;y++)for(let x=radius;x<w-radius;x++){
+  let i=y*w+x,k=i*4+1,d=radius*4,f=d*w
+  const diff=src[k]*4-src[k-d]-src[k+d]-src[k-f]-src[k+f]
+  if(Math.abs(diff)<75)feature[i]=clamp(diff,-28,28)
+ }
+ function axis(horizontal){
+ let samples=[],stride=Math.max(1,Math.floor(Math.sqrt(u*v/2600)))
+ for(let j=t;j<t+v;j+=stride)for(let i=l;i<l+u;i+=stride){
+  let k=j*w+i
+  if(Math.abs(feature[k])>=4)samples.push(k)
+ }
+ let start=horizontal?l:t,size=horizontal?u:v,end=(horizontal?w:h)-size-start
+ let candidates=[]
+ if(samples.length<40)return candidates
+ for(let delta=-start;delta<=end;delta++){
+  if(Math.abs(delta)<Math.max(24,size))continue
+  let shift=horizontal?delta:delta*w,prod=0,m=0,n=0
+  for(let k of samples){
+   let a=feature[k],b=feature[k+shift]
+   prod+=a*b;m+=a*a;n+=b*b
+  }
+  let score=prod/Math.sqrt(m*n+1)
+  candidates.push([delta,score])
+ }
+ return candidates.sort((a,b)=>b[1]-a[1])
+ }
+ let X=axis(true),Y=axis(false)
+ let best=0,dx=0,dy=0
+ for(let [x,a] of X.slice(0,14))for(let [y,b] of Y.slice(0,14)){
+  let diff=Math.abs(Math.abs(x)-Math.abs(y))
+  if(diff<=2&&Math.min(a,b)>.08&&a+b-diff*.018>best){
+   best=a+b-diff*.018;dx=Math.abs(x);dy=Math.abs(y)
+  }
+ }
+ if(best<.30)throw Error('未找到可靠的重复间距，请涂满一组图案或关闭平铺识别')
+ let ox=l%dx,oy=t%dy,cols=1+Math.floor((w-ox-u)/dx),rows=1+Math.floor((h-oy-v)/dy)
+ if(cols*rows>64||cols*rows*u*v>1200000)throw Error('重复区域过大，请缩小选区')
+ return [ox,oy,u,v,dx,cols,rows,dy]
+}
+function bounds(strokes,W,H){
+ let l=W,t=H,r=0,b=0
+ for(let s of strokes)if(!s.erase)for(let [x,y] of s.path){
+  let rad=s.width/2
+  l=Math.min(l,x-rad);r=Math.max(r,x+rad);t=Math.min(t,y-rad);b=Math.max(b,y+rad)
+ }
+ l=Math.max(0,Math.floor(l));t=Math.max(0,Math.floor(t))
+ return [l,t,Math.min(W,Math.ceil(r)+1)-l,Math.min(H,Math.ceil(b)+1)-t]
+}
+function processBrush(src,w,h,strokes,sel,type,level){
+ const rect=bounds(strokes,w,h),[l,t,u,v]=rect
+ if(u<=0||v<=0)throw Error('请先涂抹水印')
+ let marks=[],tiles=1,out
+ if(type==='grid'){
+  if(!sel.some((a,i)=>i%4===3&&a))throw Error('选区已擦除，请重新涂抹');let grid=findGrid(src,w,h,rect)
+  marks.push(grid);tiles=grid[5]*grid[6]
+ }else{
+  for(let s of strokes)if(!s.erase){
+   let b=bounds([s],w,h)
+   if(b[2]<=0||b[3]<=0)continue
+   let m=marks.find(a=>Math.min(a[0]+a[2],b[0]+b[2])-Math.max(a[0],b[0])>0&&Math.min(a[1]+a[3],b[1]+b[3])-Math.max(a[1],b[1])>0)
+   if(m){
+    let r=Math.max(m[0]+m[2],b[0]+b[2]),bt=Math.max(m[1]+m[3],b[1]+b[3])
+    m[0]=Math.min(m[0],b[0]);m[1]=Math.min(m[1],b[1]);m[2]=r-m[0];m[3]=bt-m[1]
+   }else marks.push(b)
+  }
+ }
+ if(type==='dark'||type==='fine'){
+  let ink=selective(src,sel,w,h,type==='dark'?-1:1,[48,29,15][level])
+  out=restore(src,ink,w,h,type==='dark'?-1:1)
+ }else out=batch(src,w,h,marks,level)
+ let count=0
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+  let k=(w*y+x)*4
+  let alpha=sel[k+3]
+  if(type==='grid'){
+   let [ox,oy,tw,th,dx,cols,rows,dy]=marks[0],i=(x-ox)%dx,j=(y-oy)%dy
+   alpha=x>=ox&&y>=oy&&i<tw&&j<th&&x<ox+cols*dx&&y<oy+rows*dy?sel[((t+j)*w+l+i)*4+3]:0
+  }
+  if(!alpha||!src[k+3]){out[k]=src[k];out[k+1]=src[k+1];out[k+2]=src[k+2];continue}
+  let mix=alpha/255*[.72,1,1][level]
+  for(let c=k;c<k+3;c++)out[c]=src[c]+(out[c]-src[c])*mix
+  if(out[k]!=src[k]||out[k+1]!=src[k+1]||out[k+2]!=src[k+2])count++
+ }
+ if(!count)throw Error('没有检测到水印，请换模式或提高强度')
+ return {out,tiles,count}
+}
+let pending=null
+function review(on){
+ mask.hidden=on
+ for(let id of ['pen','erase','undo','change','size','tone','threshold','clear'])$(id).disabled=on
+ $('run').hidden=on;$('decision').hidden=!on
+ if(!on)sync()
+}
+function repair(){
+ if(points.size)throw Error('请先松开画笔')
+ let [l,t,w,h]=bounds(strokes,W,H),type=$('tone').value
+ if(w<=0||h<=0)throw Error('请涂在图片上')
+ if(type==='grid'){
+  if(w*h>300000)throw Error('只需涂抹一组重复图案')
+  l=t=0;w=W;h=H
+ }else{
+  let r=Math.min(W,l+w+44),b=Math.min(H,t+h+44)
+  l=Math.max(0,l-44);t=Math.max(0,t-44);w=r-l;h=b-t
+  if(w*h>1800000)throw Error('请分几次涂抹相距较远的水印')
+ }
+ let old=p.getImageData(l,t,w,h),sel=m.getImageData(l,t,w,h).data
+ let local=strokes.map(s=>({...s,path:s.path.map(([x,y])=>[x-l,y-t])}))
+ const {out,tiles}=processBrush(old.data,w,h,local,sel,type,+$('threshold').value)
+ p.putImageData(new ImageData(out,w,h),l,t)
+ pending=[old,l,t,strokes];review(true)
+ msg((tiles>1?'匹配到 '+tiles+' 个位置':'预览中')+' · 可缩放查看，按住对比原图')
+}
+$('accept').onclick=()=>{
+ historyList.push(pending)
+ while(historyList.length>10||historyList.length>1&&historyList.reduce((s,q)=>s+q[0].data.length,0)>36000000)historyList.shift()
+ pending=null;strokes=[];replay();review(false);msg('已应用，可继续涂抹或保存')
+}
+$('retry').onclick=()=>{
+ let [old,l,t]=pending;p.putImageData(old,l,t);pending=null;review(false);msg('已保留笔迹，可改强度或模式后重试')
+}
+$('clear').onclick=()=>{strokes=[];replay();msg('已清除涂抹范围')}
+$('tone').onchange=()=>msg(({grid:'只涂一组完整图案，自动查找横竖等距的浅色水印',light:'适合白色时间戳、浅色角标',fine:'适合有纹理背景的浅色细字',dark:'适合深色文字'})[$('tone').value])
+$('run').onclick=()=>{busy=true;$('editor').inert=true;msg('正在修复…');setTimeout(()=>{try{repair()}catch(e){msg(e.message)}finally{busy=false;$('editor').inert=false}},60)}
+let saving=false,png
+function finishExport(){
+ saving=false;$('download').textContent='保存 PNG';$('download').removeAttribute('aria-disabled')
+ if($('exporter').open)$('exporter').close()
+}
+function backKey(){
+ if(saving||busy)return true
+ if(pending){$('retry').click();return true}
+ for(let id of ['exporter','guide'])if($(id).open){$(id).close();return true}
+ if(!$('editor').hidden){$('change').click();return true}
+ return false
+}
+$('save').onclick=()=>photo.toBlob(blob=>{
+ if(!blob)return msg('导出失败，请换用较小的图片')
+ png=blob;let url=URL.createObjectURL(blob);$('result').src=url
+ $('exporter').onclose=()=>{URL.revokeObjectURL(url);png=null}
+ $('exporter').showModal()
+},'image/png')
+$('download').onclick=e=>{
+ e.preventDefault();if(saving||!png)return
+ saving=true;$('download').textContent='保存中…';$('download').setAttribute('aria-disabled','true')
+ let reader=new FileReader()
+ function fail(){finishExport();msg('保存失败，请检查可用空间')}
+ reader.onerror=fail
+ reader.onload=()=>{
+ try{
+ let raw=reader.result.split(',')[1]
+ for(let i=0;i<raw.length;i+=131072)if(!Qingca.chunk(raw.slice(i,i+131072),i===0))return fail()
+ Qingca.save()
+ }catch(e){fail()}
+ }
+ reader.readAsDataURL(png)
+}
+</script></html>
